@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -5,8 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="theme-color" content="#0f172a">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Büro-LED</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%2322c55e'/%3E%3Cpath d='M50 22v26M32 34a26 26 0 1 0 36 0' stroke='white' stroke-width='9' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<title>LED Steuerung</title>
 <style>
   :root {
     --rot: #ef4444;  --rot-dunkel: #b91c1c;
@@ -22,11 +22,11 @@
     -webkit-user-select: none; user-select: none;
   }
   .karte {
-    width: min(88vw, 380px); box-sizing: border-box; padding: 30px 28px;
+    width: min(88vw, 380px); box-sizing: border-box; padding: 30px 28px 40px;
     border-radius: 28px; background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
-    display: flex; flex-direction: column; align-items: center; gap: 30px;
+    display: flex; flex-direction: column; align-items: center; gap: 34px;
   }
   .kopf { width: 100%; display: flex; align-items: center; justify-content: space-between; }
   h1 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: 0.4px; }
@@ -50,36 +50,15 @@
                 inset 0 -8px 20px rgba(0, 0, 0, 0.25), inset 0 6px 14px rgba(255, 255, 255, 0.25);
   }
   #knopf:active { filter: brightness(0.9); }
+  #knopf svg { opacity: 0.95; }
   #text { margin-top: 10px; font-size: 24px; font-weight: 700; letter-spacing: 5px; }
-  .unten { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; }
-  #hinweis, #urlaubInfo { margin: 0; font-size: 13px; color: #94a3b8; text-align: center; }
-  #urlaubInfo { color: #fbbf24; }
-  .link {
-    background: none; border: none; color: #64748b; font: inherit; font-size: 13px;
-    cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
-  }
-  #urlaubPanel {
-    width: 100%; box-sizing: border-box; padding: 14px; border-radius: 16px;
-    background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
-    display: flex; flex-direction: column; gap: 10px; font-size: 14px;
-  }
-  #urlaubPanel[hidden] { display: none; }
-  #datum {
-    width: 100%; box-sizing: border-box; padding: 10px; border-radius: 10px;
-    border: 1px solid #334155; background: #0f172a; color: #e2e8f0; font: inherit;
-    color-scheme: dark;
-  }
-  #urlaubStart {
-    padding: 10px; border: none; border-radius: 10px; cursor: pointer; font: inherit;
-    font-weight: 600; background: #f59e0b; color: #1f2937;
-  }
-  .klein { font-size: 12px; color: #64748b; margin: 0; }
+  #hinweis { margin: 0; font-size: 13px; color: #94a3b8; text-align: center; }
 </style>
 </head>
 <body>
   <div class="karte">
     <div class="kopf">
-      <h1>Büro-LED</h1>
+      <h1>LED Steuerung</h1>
       <span id="punkt" title="Verbindung"></span>
     </div>
 
@@ -91,34 +70,19 @@
       <span id="text">AUS</span>
     </button>
 
-    <div class="unten">
-      <p id="urlaubInfo" hidden></p>
-      <p id="hinweis" hidden>iPhone: Seite in der App „Bluefy“ öffnen &middot; Android/Laptop: Chrome oder Edge</p>
-      <button id="urlaubLink" class="link">Urlaubsmodus</button>
-      <div id="urlaubPanel" hidden>
-        <label for="datum">Zurück am (Empfänger wacht um 6 Uhr auf)</label>
-        <input type="date" id="datum">
-        <button id="urlaubStart">Urlaub starten</button>
-        <p class="klein">Früher aufwecken: Taster am Empfänger drücken.</p>
-      </div>
-    </div>
+    <p id="hinweis" hidden>iPhone: Seite in der App „Bluefy“ öffnen &middot; Android/Laptop: Chrome oder Edge</p>
   </div>
 
 <script>
 const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
 const STATUS  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
-const NAME    = 'Buero-LED';   // muss genau wie GERAETENAME im Empfänger sein
-const AUFWACH_STUNDE = 6;
-const MAX_TAGE = 60;
+const NAME    = 'LED-Empfaenger';
 
 const knopf = document.getElementById('knopf');
 const text = document.getElementById('text');
 const punkt = document.getElementById('punkt');
 const hinweis = document.getElementById('hinweis');
-const urlaubInfo = document.getElementById('urlaubInfo');
-const urlaubPanel = document.getElementById('urlaubPanel');
-const datum = document.getElementById('datum');
 
 let geraet = null, rxChar = null, statusChar = null;
 let verbindet = false, sendet = false, neuTimer = null, wartezeit = 1000;
@@ -126,7 +90,6 @@ let verbindet = false, sendet = false, neuTimer = null, wartezeit = 1000;
 let nummer = parseInt(localStorage.getItem('nr'), 10);
 if (isNaN(nummer)) nummer = Date.now() % 100000;
 
-// ---- Anzeige ----
 function setzeAnzeige(an) {
   knopf.classList.toggle('an', an);
   text.textContent = an ? 'AN' : 'AUS';
@@ -135,40 +98,6 @@ function istVerbunden() { return !!(geraet && geraet.gatt.connected && rxChar); 
 function zeigeVerbindung() { punkt.classList.toggle('ok', istVerbunden()); }
 function fehler() { if (navigator.vibrate) navigator.vibrate([40, 60, 40]); }
 
-// ---- Urlaub (lokal gemerkt, Millisekunden) ----
-function urlaubGespeichert() {
-  const t = parseInt(localStorage.getItem('urlaub'), 10);
-  if (isNaN(t)) return 0;
-  if (Date.now() >= t) { localStorage.removeItem('urlaub'); return 0; }
-  return t;
-}
-function zeigeUrlaub() {
-  const t = urlaubGespeichert();
-  if (t) {
-    const d = new Date(t);
-    urlaubInfo.textContent = 'Urlaub bis ' +
-      d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) +
-      ', 6 Uhr – Empfänger schläft';
-    urlaubInfo.hidden = false;
-    setzeAnzeige(false);
-  } else {
-    urlaubInfo.hidden = true;
-  }
-}
-function datumText(d) {
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const t = String(d.getDate()).padStart(2, '0');
-  return d.getFullYear() + '-' + m + '-' + t;
-}
-function setzeDatumGrenzen() {
-  const morgen = new Date(); morgen.setDate(morgen.getDate() + 1);
-  const max = new Date(); max.setDate(max.getDate() + MAX_TAGE);
-  datum.min = datumText(morgen);
-  datum.max = datumText(max);
-  if (!datum.value) datum.value = datumText(morgen);
-}
-
-// ---- Bluetooth ----
 const warte = ms => new Promise(r => setTimeout(r, ms));
 function mitTimeout(p, ms) {
   return Promise.race([p, new Promise((_, f) => setTimeout(() => f(new Error('Zeit')), ms))]);
@@ -204,7 +133,7 @@ async function verbinde(darfAuswaehlen) {
     if (!geraet) { const g = await gemerktesGeraet(); if (g) merkeGeraet(g); }
     if (!geraet) {
       if (!darfAuswaehlen) throw new Error('kein Gerät');
-      merkeGeraet(await navigator.bluetooth.requestDevice({ filters: [{ name: NAME, services: [SERVICE] }] }));
+      merkeGeraet(await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] }));
     }
     const server  = await mitTimeout(geraet.gatt.connect(), 10000);
     const service = await server.getPrimaryService(SERVICE);
@@ -216,7 +145,6 @@ async function verbinde(darfAuswaehlen) {
       await statusChar.startNotifications();
     } catch (e) { }
     wartezeit = 1000;
-    if (urlaubGespeichert()) { localStorage.removeItem('urlaub'); zeigeUrlaub(); }   // ist wach -> Urlaub vorbei
   } finally {
     verbindet = false;
     zeigeVerbindung();
@@ -225,16 +153,11 @@ async function verbinde(darfAuswaehlen) {
 
 function planeNeuverbindung() {
   clearTimeout(neuTimer);
-  if (document.hidden || !geraet || urlaubGespeichert()) return;
+  if (document.hidden || !geraet) return;
   neuTimer = setTimeout(async () => {
     try { await verbinde(false); }
     catch (e) { wartezeit = Math.min(wartezeit + wartezeit, 30000); planeNeuverbindung(); }
   }, wartezeit);
-}
-
-async function senden(nachricht) {
-  await verbinde(true);
-  await rxChar.writeValueWithResponse(new TextEncoder().encode(nachricht));
 }
 
 async function umschalten() {
@@ -242,9 +165,10 @@ async function umschalten() {
   if (!navigator.bluetooth) { hinweis.hidden = false; fehler(); return; }
   sendet = true;
   try {
+    await verbinde(true);
     nummer = (nummer + 1) % 1000000;
     localStorage.setItem('nr', nummer);
-    await senden('T:' + nummer);
+    await rxChar.writeValueWithResponse(new TextEncoder().encode('T:' + nummer));
     if (!statusChar) setzeAnzeige(!knopf.classList.contains('an'));
     if (navigator.vibrate) navigator.vibrate(50);
   } catch (e) {
@@ -254,43 +178,15 @@ async function umschalten() {
   }
 }
 
-async function starteUrlaub() {
-  if (sendet) return;
-  if (!navigator.bluetooth) { hinweis.hidden = false; fehler(); return; }
-  if (!datum.value) { fehler(); return; }
-  const teile = datum.value.split('-').map(Number);
-  const ziel = new Date(teile[0], teile[1] - 1, teile[2], AUFWACH_STUNDE, 0, 0);
-  if (ziel.getTime() <= Date.now()) { fehler(); return; }
-
-  sendet = true;
-  try {
-    await senden('U:' + Math.floor(ziel.getTime() / 1000));
-    localStorage.setItem('urlaub', ziel.getTime());
-    urlaubPanel.hidden = true;
-    zeigeUrlaub();
-    if (navigator.vibrate) navigator.vibrate(80);
-  } catch (e) {
-    fehler();
-  } finally {
-    sendet = false;
-  }
-}
-
 knopf.addEventListener('click', umschalten);
-document.getElementById('urlaubLink').addEventListener('click', () => {
-  setzeDatumGrenzen();
-  urlaubPanel.hidden = !urlaubPanel.hidden;
-});
-document.getElementById('urlaubStart').addEventListener('click', starteUrlaub);
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) { wartezeit = 500; zeigeUrlaub(); planeNeuverbindung(); }
+  if (!document.hidden) { wartezeit = 500; planeNeuverbindung(); }
 });
 
-zeigeUrlaub();
 if (!navigator.bluetooth) {
   hinweis.hidden = false;
-} else if (!urlaubGespeichert()) {
+} else {
   verbinde(false).catch(() => planeNeuverbindung());
 }
 </script>
