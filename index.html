@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="theme-color" content="#2b0f4c">
+<meta name="mobile-web-app-capable" content="yes">
+<title>AUMOVIO LED</title>
+<style>
+  :root {
+    --orange: #ff6a13;
+    --gelb:   #ffb81c;
+    --lila:   #4a1a7a;
+    --dunkel: #1b0a30;
+    --rot:    #e4262f;
+    --gruen:  #1fb655;
+  }
+  html, body { margin: 0; height: 100%; }
+  body {
+    min-height: 100vh; box-sizing: border-box; padding: 36px 20px 28px;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+    font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #fff;
+    background:
+      radial-gradient(120% 70% at 85% 0%, var(--orange) 0%, transparent 55%),
+      radial-gradient(90% 60% at 0% 100%, var(--gelb) 0%, transparent 50%),
+      linear-gradient(160deg, var(--lila), var(--dunkel));
+    background-attachment: fixed;
+    -webkit-user-select: none; user-select: none;
+  }
+  header {
+    background: #fff; border-radius: 18px; padding: 14px 26px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+  }
+  #logo { display: block; height: 42px; width: auto; }
+  #wortmarke {
+    font-weight: 800; font-size: 30px; letter-spacing: 4px;
+    background: linear-gradient(90deg, var(--orange), var(--lila));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  main { display: flex; flex-direction: column; align-items: center; }
+  #knopf {
+    width: 68vw; height: 68vw; max-width: 280px; max-height: 280px;
+    border-radius: 50%; border: 6px solid rgba(255, 255, 255, 0.85);
+    background: radial-gradient(circle at 35% 30%, #ff6b6b, var(--rot));
+    box-shadow: 0 0 0 10px rgba(228, 38, 47, 0.18), 0 18px 50px rgba(228, 38, 47, 0.55);
+    color: #fff; font-family: inherit; font-size: 44px; font-weight: 800; letter-spacing: 4px;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+    transition: background 0.35s, box-shadow 0.35s, transform 0.1s;
+  }
+  #knopf.an {
+    background: radial-gradient(circle at 35% 30%, #6be38f, var(--gruen));
+    box-shadow: 0 0 0 10px rgba(31, 182, 85, 0.2), 0 18px 50px rgba(31, 182, 85, 0.6);
+  }
+  #knopf:active { transform: scale(0.95); }
+  #knopf.laedt { animation: puls 0.9s ease-in-out infinite; }
+  #knopf.wackeln { animation: wackeln 0.45s; }
+  @keyframes puls { 50% { transform: scale(0.94); opacity: 0.8; } }
+  @keyframes wackeln {
+    20% { transform: translateX(-12px); } 40% { transform: translateX(12px); }
+    60% { transform: translateX(-8px); }  80% { transform: translateX(8px); }
+  }
+  footer { min-height: 1.4em; font-size: 14px; opacity: 0.85; text-align: center; }
+</style>
+</head>
+<body>
+  <header>
+    <img id="logo" src="logo.svg" alt="AUMOVIO">
+    <span id="wortmarke" hidden>AUMOVIO</span>
+  </header>
+
+  <main>
+    <button id="knopf" aria-label="LED umschalten"><span id="text">AUS</span></button>
+  </main>
+
+  <footer id="hinweis" hidden>iPhone: Seite in der App „Bluefy“ öffnen &middot; Android/Laptop: Chrome oder Edge</footer>
+
+<script>
+const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const STATUS  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const NAME    = 'LED-Empfaenger';
+
+const knopf = document.getElementById('knopf');
+const text = document.getElementById('text');
+const hinweis = document.getElementById('hinweis');
+let geraet = null;
+let beschaeftigt = false;
+
+let nummer = parseInt(localStorage.getItem('nr'), 10);
+if (isNaN(nummer)) nummer = Date.now() % 100000;
+
+// ---- Logo: erst logo.svg, dann logo.png, sonst Schriftzug ----
+const logo = document.getElementById('logo');
+function logoFehler() {
+  if (!logo.dataset.png) { logo.dataset.png = '1'; logo.src = 'logo.png'; }
+  else { logo.hidden = true; document.getElementById('wortmarke').hidden = false; }
+}
+logo.addEventListener('error', logoFehler);
+if (logo.complete && !logo.naturalWidth) logoFehler();
+
+// ---- Anzeige ----
+function setzeAnzeige(an) {
+  knopf.classList.toggle('an', an);
+  text.textContent = an ? 'AN' : 'AUS';
+}
+
+function fehler() {
+  knopf.classList.remove('wackeln');
+  void knopf.offsetWidth;
+  knopf.classList.add('wackeln');
+  if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+}
+
+// ---- Bluetooth ----
+const warte = ms => new Promise(r => setTimeout(r, ms));
+function mitTimeout(p, ms) {
+  return Promise.race([p, new Promise((_, f) => setTimeout(() => f(new Error('Zeit')), ms))]);
+}
+
+async function gemerktesGeraet() {
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return null;
+  try {
+    const liste = await navigator.bluetooth.getDevices();
+    return liste.find(g => g.name === NAME) || null;
+  } catch (e) { return null; }
+}
+
+async function verbinde(g) {
+  let f;
+  for (let v = 1; v <= 3; v++) {
+    try { return await mitTimeout(g.gatt.connect(), 8000); }
+    catch (e) { f = e; await warte(400); }
+  }
+  throw f;
+}
+
+async function leseStatus(service) {
+  try {
+    const c = await service.getCharacteristic(STATUS);
+    const wert = await c.readValue();
+    return wert.getUint8(0) === 1;
+  } catch (e) { return null; }
+}
+
+function trennen() {
+  if (geraet && geraet.gatt.connected) geraet.gatt.disconnect();
+}
+
+async function umschalten() {
+  if (beschaeftigt) return;
+  if (!navigator.bluetooth) { hinweis.hidden = false; fehler(); return; }
+  beschaeftigt = true;
+  knopf.classList.add('laedt');
+  try {
+    if (!geraet) geraet = await gemerktesGeraet();
+    if (!geraet) geraet = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
+
+    const server  = await verbinde(geraet);
+    const service = await server.getPrimaryService(SERVICE);
+    const rx      = await service.getCharacteristic(RX);
+
+    const vorher = knopf.classList.contains('an');
+    nummer = (nummer + 1) % 1000000;
+    localStorage.setItem('nr', nummer);
+    await rx.writeValueWithResponse(new TextEncoder().encode('T:' + nummer));
+
+    await warte(500);                       // Empfänger schaltet um
+    const an = await leseStatus(service);   // echten Zustand abfragen
+    setzeAnzeige(an === null ? !vorher : an);
+    if (navigator.vibrate) navigator.vibrate(60);
+  } catch (e) {
+    geraet = null;
+    fehler();
+  } finally {
+    trennen();
+    beschaeftigt = false;
+    knopf.classList.remove('laedt');
+  }
+}
+
+knopf.addEventListener('click', umschalten);
+
+// ---- Beim Öffnen: Zustand still abfragen (falls schon erlaubt) ----
+if (!navigator.bluetooth) {
+  hinweis.hidden = false;
+} else {
+  (async () => {
+    const g = await gemerktesGeraet();
+    if (!g) return;
+    beschaeftigt = true;
+    knopf.classList.add('laedt');
+    try {
+      geraet = g;
+      const s = await mitTimeout(g.gatt.connect(), 5000);
+      const sv = await s.getPrimaryService(SERVICE);
+      const an = await leseStatus(sv);
+      if (an !== null) setzeAnzeige(an);
+    } catch (e) {
+    } finally {
+      trennen();
+      beschaeftigt = false;
+      knopf.classList.remove('laedt');
+    }
+  })();
+}
+</script>
+</body>
+</html>
