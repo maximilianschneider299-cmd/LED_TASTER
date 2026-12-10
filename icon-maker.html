@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+
+<html><body style="background:#222;color:#fff;font-family:sans-serif;padding:20px">
+
+<button onclick="mach(192)">icon-192.png herunterladen</button>
+
+<button onclick="mach(512)">icon-512.png herunterladen</button>
+
+<script>
+
+function mach(g) {
+
+  const c = document.createElement('canvas'); c.width = c.height = g;
+
+  const x = c.getContext('2d'), s = g / 100;
+
+  x.fillStyle = '#0f172a'; x.fillRect(0, 0, g, g);
+
+  x.fillStyle = '#22c55e'; x.beginPath(); x.arc(50*s, 50*s, 46*s, 0, 7); x.fill();
+
+  x.strokeStyle = '#fff'; x.lineWidth = 9*s; x.lineCap = 'round';
+
+  x.beginPath(); x.moveTo(50*s, 22*s); x.lineTo(50*s, 48*s); x.stroke();
+
+  x.beginPath(); x.arc(50*s, 52*s, 26*s, -0.95, Math.PI + 0.95, true); x.stroke();
+
+  const a = document.createElement('a');
+
+  a.download = 'icon-' + g + '.png'; a.href = c.toDataURL('image/png'); a.click();
+
+}
+
+</script></body></html>
