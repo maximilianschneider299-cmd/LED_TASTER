@@ -3,76 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<meta name="theme-color" content="#2b0f4c">
+<meta name="theme-color" content="#0f172a">
 <meta name="mobile-web-app-capable" content="yes">
-<title>AUMOVIO LED</title>
+<title>LED Steuerung</title>
 <style>
   :root {
-    --orange: #ff6a13;
-    --gelb:   #ffb81c;
-    --lila:   #4a1a7a;
-    --dunkel: #1b0a30;
-    --rot:    #e4262f;
-    --gruen:  #1fb655;
+    --rot: #ef4444;  --rot-dunkel: #b91c1c;
+    --gruen: #22c55e; --gruen-dunkel: #15803d;
   }
   html, body { margin: 0; height: 100%; }
   body {
-    min-height: 100vh; box-sizing: border-box; padding: 36px 20px 28px;
-    display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-    font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #fff;
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #e2e8f0;
     background:
-      radial-gradient(120% 70% at 85% 0%, var(--orange) 0%, transparent 55%),
-      radial-gradient(90% 60% at 0% 100%, var(--gelb) 0%, transparent 50%),
-      linear-gradient(160deg, var(--lila), var(--dunkel));
-    background-attachment: fixed;
+      radial-gradient(900px 520px at 50% -10%, #334155 0%, transparent 60%),
+      linear-gradient(180deg, #0f172a, #020617);
     -webkit-user-select: none; user-select: none;
   }
-  header {
-    background: #fff; border-radius: 18px; padding: 14px 26px;
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
+  .karte {
+    width: min(88vw, 380px); box-sizing: border-box; padding: 30px 28px 40px;
+    border-radius: 28px; background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+    display: flex; flex-direction: column; align-items: center; gap: 34px;
   }
-  #logo { display: block; height: 42px; width: auto; }
-  #wortmarke {
-    font-weight: 800; font-size: 30px; letter-spacing: 4px;
-    background: linear-gradient(90deg, var(--orange), var(--lila));
-    -webkit-background-clip: text; background-clip: text; color: transparent;
+  .kopf { width: 100%; display: flex; align-items: center; justify-content: space-between; }
+  h1 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: 0.4px; }
+  #punkt {
+    width: 10px; height: 10px; border-radius: 50%; background: #64748b;
+    box-shadow: 0 0 0 4px rgba(100, 116, 139, 0.2); transition: background 0.3s, box-shadow 0.3s;
   }
-  main { display: flex; flex-direction: column; align-items: center; }
+  #punkt.ok { background: var(--gruen); box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.22); }
   #knopf {
-    width: 68vw; height: 68vw; max-width: 280px; max-height: 280px;
-    border-radius: 50%; border: 6px solid rgba(255, 255, 255, 0.85);
-    background: radial-gradient(circle at 35% 30%, #ff6b6b, var(--rot));
-    box-shadow: 0 0 0 10px rgba(228, 38, 47, 0.18), 0 18px 50px rgba(228, 38, 47, 0.55);
-    color: #fff; font-family: inherit; font-size: 44px; font-weight: 800; letter-spacing: 4px;
-    cursor: pointer; -webkit-tap-highlight-color: transparent;
-    transition: background 0.35s, box-shadow 0.35s, transform 0.1s;
+    width: 220px; height: 220px; border-radius: 50%; border: none; cursor: pointer;
+    font-family: inherit; color: #fff; -webkit-tap-highlight-color: transparent;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 35%, #f87171, var(--rot) 55%, var(--rot-dunkel));
+    box-shadow: 0 0 0 12px rgba(239, 68, 68, 0.12), 0 0 60px rgba(239, 68, 68, 0.45),
+                inset 0 -8px 20px rgba(0, 0, 0, 0.25), inset 0 6px 14px rgba(255, 255, 255, 0.25);
+    transition: background 0.4s, box-shadow 0.4s, filter 0.15s;
   }
   #knopf.an {
-    background: radial-gradient(circle at 35% 30%, #6be38f, var(--gruen));
-    box-shadow: 0 0 0 10px rgba(31, 182, 85, 0.2), 0 18px 50px rgba(31, 182, 85, 0.6);
+    background: radial-gradient(circle at 50% 35%, #4ade80, var(--gruen) 55%, var(--gruen-dunkel));
+    box-shadow: 0 0 0 12px rgba(34, 197, 94, 0.12), 0 0 60px rgba(34, 197, 94, 0.5),
+                inset 0 -8px 20px rgba(0, 0, 0, 0.25), inset 0 6px 14px rgba(255, 255, 255, 0.25);
   }
-  #knopf:active { transform: scale(0.95); }
-  #knopf.laedt { animation: puls 0.9s ease-in-out infinite; }
-  #knopf.wackeln { animation: wackeln 0.45s; }
-  @keyframes puls { 50% { transform: scale(0.94); opacity: 0.8; } }
-  @keyframes wackeln {
-    20% { transform: translateX(-12px); } 40% { transform: translateX(12px); }
-    60% { transform: translateX(-8px); }  80% { transform: translateX(8px); }
-  }
-  footer { min-height: 1.4em; font-size: 14px; opacity: 0.85; text-align: center; }
+  #knopf:active { filter: brightness(0.9); }
+  #knopf svg { opacity: 0.95; }
+  #text { margin-top: 10px; font-size: 24px; font-weight: 700; letter-spacing: 5px; }
+  #hinweis { margin: 0; font-size: 13px; color: #94a3b8; text-align: center; }
 </style>
 </head>
 <body>
-  <header>
-    <img id="logo" src="logo.svg" alt="AUMOVIO">
-    <span id="wortmarke" hidden>AUMOVIO</span>
-  </header>
+  <div class="karte">
+    <div class="kopf">
+      <h1>LED Steuerung</h1>
+      <span id="punkt" title="Verbindung"></span>
+    </div>
 
-  <main>
-    <button id="knopf" aria-label="LED umschalten"><span id="text">AUS</span></button>
-  </main>
+    <button id="knopf" aria-label="LED umschalten">
+      <svg width="58" height="58" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>
+      </svg>
+      <span id="text">AUS</span>
+    </button>
 
-  <footer id="hinweis" hidden>iPhone: Seite in der App „Bluefy“ öffnen &middot; Android/Laptop: Chrome oder Edge</footer>
+    <p id="hinweis" hidden>iPhone: Seite in der App „Bluefy“ öffnen &middot; Android/Laptop: Chrome oder Edge</p>
+  </div>
 
 <script>
 const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
@@ -82,36 +80,23 @@ const NAME    = 'LED-Empfaenger';
 
 const knopf = document.getElementById('knopf');
 const text = document.getElementById('text');
+const punkt = document.getElementById('punkt');
 const hinweis = document.getElementById('hinweis');
-let geraet = null;
-let beschaeftigt = false;
+
+let geraet = null, rxChar = null, statusChar = null;
+let verbindet = false, sendet = false, neuTimer = null, wartezeit = 1000;
 
 let nummer = parseInt(localStorage.getItem('nr'), 10);
 if (isNaN(nummer)) nummer = Date.now() % 100000;
 
-// ---- Logo: erst logo.svg, dann logo.png, sonst Schriftzug ----
-const logo = document.getElementById('logo');
-function logoFehler() {
-  if (!logo.dataset.png) { logo.dataset.png = '1'; logo.src = 'logo.png'; }
-  else { logo.hidden = true; document.getElementById('wortmarke').hidden = false; }
-}
-logo.addEventListener('error', logoFehler);
-if (logo.complete && !logo.naturalWidth) logoFehler();
-
-// ---- Anzeige ----
 function setzeAnzeige(an) {
   knopf.classList.toggle('an', an);
   text.textContent = an ? 'AN' : 'AUS';
 }
+function istVerbunden() { return !!(geraet && geraet.gatt.connected && rxChar); }
+function zeigeVerbindung() { punkt.classList.toggle('ok', istVerbunden()); }
+function fehler() { if (navigator.vibrate) navigator.vibrate([40, 60, 40]); }
 
-function fehler() {
-  knopf.classList.remove('wackeln');
-  void knopf.offsetWidth;
-  knopf.classList.add('wackeln');
-  if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
-}
-
-// ---- Bluetooth ----
 const warte = ms => new Promise(r => setTimeout(r, ms));
 function mitTimeout(p, ms) {
   return Promise.race([p, new Promise((_, f) => setTimeout(() => f(new Error('Zeit')), ms))]);
@@ -125,83 +110,83 @@ async function gemerktesGeraet() {
   } catch (e) { return null; }
 }
 
-async function verbinde(g) {
-  let f;
-  for (let v = 1; v <= 3; v++) {
-    try { return await mitTimeout(g.gatt.connect(), 8000); }
-    catch (e) { f = e; await warte(400); }
-  }
-  throw f;
+function beiTrennung() {
+  rxChar = null; statusChar = null;
+  zeigeVerbindung();
+  planeNeuverbindung();
 }
 
-async function leseStatus(service) {
+function merkeGeraet(g) {
+  if (geraet === g) return;
+  geraet = g;
+  geraet.addEventListener('gattserverdisconnected', beiTrennung);
+}
+
+function statusGeaendert(e) { setzeAnzeige(e.target.value.getUint8(0) === 1); }
+
+async function verbinde(darfAuswaehlen) {
+  if (istVerbunden()) return;
+  if (verbindet) { while (verbindet) await warte(100); if (istVerbunden()) return; }
+  verbindet = true;
   try {
-    const c = await service.getCharacteristic(STATUS);
-    const wert = await c.readValue();
-    return wert.getUint8(0) === 1;
-  } catch (e) { return null; }
+    if (!geraet) { const g = await gemerktesGeraet(); if (g) merkeGeraet(g); }
+    if (!geraet) {
+      if (!darfAuswaehlen) throw new Error('kein Gerät');
+      merkeGeraet(await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] }));
+    }
+    const server  = await mitTimeout(geraet.gatt.connect(), 10000);
+    const service = await server.getPrimaryService(SERVICE);
+    rxChar = await service.getCharacteristic(RX);
+    try {
+      statusChar = await service.getCharacteristic(STATUS);
+      setzeAnzeige((await statusChar.readValue()).getUint8(0) === 1);
+      statusChar.addEventListener('characteristicvaluechanged', statusGeaendert);
+      await statusChar.startNotifications();
+    } catch (e) { }
+    wartezeit = 1000;
+  } finally {
+    verbindet = false;
+    zeigeVerbindung();
+  }
 }
 
-function trennen() {
-  if (geraet && geraet.gatt.connected) geraet.gatt.disconnect();
+function planeNeuverbindung() {
+  clearTimeout(neuTimer);
+  if (document.hidden || !geraet) return;
+  neuTimer = setTimeout(async () => {
+    try { await verbinde(false); }
+    catch (e) { wartezeit = Math.min(wartezeit + wartezeit, 30000); planeNeuverbindung(); }
+  }, wartezeit);
 }
 
 async function umschalten() {
-  if (beschaeftigt) return;
+  if (sendet) return;
   if (!navigator.bluetooth) { hinweis.hidden = false; fehler(); return; }
-  beschaeftigt = true;
-  knopf.classList.add('laedt');
+  sendet = true;
   try {
-    if (!geraet) geraet = await gemerktesGeraet();
-    if (!geraet) geraet = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] });
-
-    const server  = await verbinde(geraet);
-    const service = await server.getPrimaryService(SERVICE);
-    const rx      = await service.getCharacteristic(RX);
-
-    const vorher = knopf.classList.contains('an');
+    await verbinde(true);
     nummer = (nummer + 1) % 1000000;
     localStorage.setItem('nr', nummer);
-    await rx.writeValueWithResponse(new TextEncoder().encode('T:' + nummer));
-
-    await warte(500);                       // Empfänger schaltet um
-    const an = await leseStatus(service);   // echten Zustand abfragen
-    setzeAnzeige(an === null ? !vorher : an);
-    if (navigator.vibrate) navigator.vibrate(60);
+    await rxChar.writeValueWithResponse(new TextEncoder().encode('T:' + nummer));
+    if (!statusChar) setzeAnzeige(!knopf.classList.contains('an'));
+    if (navigator.vibrate) navigator.vibrate(50);
   } catch (e) {
-    geraet = null;
     fehler();
   } finally {
-    trennen();
-    beschaeftigt = false;
-    knopf.classList.remove('laedt');
+    sendet = false;
   }
 }
 
 knopf.addEventListener('click', umschalten);
 
-// ---- Beim Öffnen: Zustand still abfragen (falls schon erlaubt) ----
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { wartezeit = 500; planeNeuverbindung(); }
+});
+
 if (!navigator.bluetooth) {
   hinweis.hidden = false;
 } else {
-  (async () => {
-    const g = await gemerktesGeraet();
-    if (!g) return;
-    beschaeftigt = true;
-    knopf.classList.add('laedt');
-    try {
-      geraet = g;
-      const s = await mitTimeout(g.gatt.connect(), 5000);
-      const sv = await s.getPrimaryService(SERVICE);
-      const an = await leseStatus(sv);
-      if (an !== null) setzeAnzeige(an);
-    } catch (e) {
-    } finally {
-      trennen();
-      beschaeftigt = false;
-      knopf.classList.remove('laedt');
-    }
-  })();
+  verbinde(false).catch(() => planeNeuverbindung());
 }
 </script>
 </body>
