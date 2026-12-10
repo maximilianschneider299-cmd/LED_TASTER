@@ -1,202 +1,483 @@
 <!DOCTYPE html>
+
 <html lang="de">
+
 <head>
+
 <meta charset="utf-8">
+
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+
 <meta name="theme-color" content="#0f172a">
+
 <meta name="mobile-web-app-capable" content="yes">
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+
 <title>Büro-LED</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%2322c55e'/%3E%3Cpath d='M50 22v26M32 34a26 26 0 1 0 36 0' stroke='white' stroke-width='9' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+
+<link rel="manifest" href="manifest.json">
+
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+
+<link rel="apple-touch-icon" href="icon.svg">
+
 <style>
+
   :root {
+
     --rot: #ef4444;  --rot-dunkel: #b91c1c;
+
     --gruen: #22c55e; --gruen-dunkel: #15803d;
+
   }
+
   html, body { margin: 0; height: 100%; }
+
   body {
+
     min-height: 100vh; display: flex; align-items: center; justify-content: center;
+
     font-family: system-ui, "Segoe UI", Arial, sans-serif; color: #e2e8f0;
+
     background:
+
       radial-gradient(900px 520px at 50% -10%, #334155 0%, transparent 60%),
+
       linear-gradient(180deg, #0f172a, #020617);
-    -webkit-user-select: none; user-select: none;
+
+    -webkit-user-select: none; user-select: none; overflow: hidden;
+
   }
+
   .karte {
+
     width: min(88vw, 380px); box-sizing: border-box; padding: 30px 28px 40px;
+
     border-radius: 28px; background: rgba(255, 255, 255, 0.04);
+
     border: 1px solid rgba(255, 255, 255, 0.08);
+
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+
     display: flex; flex-direction: column; align-items: center; gap: 34px;
+
   }
+
   .kopf { width: 100%; display: flex; align-items: center; justify-content: space-between; }
+
   h1 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: 0.4px; }
+
   #punkt {
+
     width: 10px; height: 10px; border-radius: 50%; background: #64748b;
+
     box-shadow: 0 0 0 4px rgba(100, 116, 139, 0.2); transition: background 0.3s, box-shadow 0.3s;
+
   }
+
   #punkt.ok { background: var(--gruen); box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.22); }
+
   #knopf {
+
     width: 220px; height: 220px; border-radius: 50%; border: none; cursor: pointer;
+
     font-family: inherit; color: #fff; -webkit-tap-highlight-color: transparent;
+
     display: flex; flex-direction: column; align-items: center; justify-content: center;
+
     background: radial-gradient(circle at 50% 35%, #f87171, var(--rot) 55%, var(--rot-dunkel));
+
     box-shadow: 0 0 0 12px rgba(239, 68, 68, 0.12), 0 0 60px rgba(239, 68, 68, 0.45),
+
                 inset 0 -8px 20px rgba(0, 0, 0, 0.25), inset 0 6px 14px rgba(255, 255, 255, 0.25);
+
     transition: background 0.4s, box-shadow 0.4s, filter 0.15s;
+
   }
+
   #knopf.an {
+
     background: radial-gradient(circle at 50% 35%, #4ade80, var(--gruen) 55%, var(--gruen-dunkel));
+
     box-shadow: 0 0 0 12px rgba(34, 197, 94, 0.12), 0 0 60px rgba(34, 197, 94, 0.5),
+
                 inset 0 -8px 20px rgba(0, 0, 0, 0.25), inset 0 6px 14px rgba(255, 255, 255, 0.25);
+
   }
+
   #knopf:active { filter: brightness(0.9); }
+
+  #knopf.wartet { filter: brightness(0.75); }
+
   #text { margin-top: 10px; font-size: 24px; font-weight: 700; letter-spacing: 5px; }
+
   #hinweis { margin: 0; font-size: 13px; color: #94a3b8; text-align: center; }
+
+ 
+
+  /* Kleines App-Fenster auf dem Desktop */
+
+  @media (max-width: 340px), (max-height: 440px) {
+
+    .karte { width: 100vw; height: 100vh; border-radius: 0; padding: 12px;
+
+             gap: 14px; justify-content: center; background: transparent;
+
+             border: none; box-shadow: none; }
+
+    h1 { font-size: 14px; }
+
+    #knopf { width: 140px; height: 140px; }
+
+    #knopf svg { width: 40px; height: 40px; }
+
+    #text { font-size: 17px; letter-spacing: 3px; margin-top: 6px; }
+
+    #hinweis { font-size: 11px; }
+
+  }
+
 </style>
+
 </head>
+
 <body>
+
   <div class="karte">
+
     <div class="kopf">
+
       <h1>Büro-LED</h1>
+
       <span id="punkt" title="Verbindung"></span>
+
     </div>
 
+ 
+
     <button id="knopf" aria-label="LED umschalten">
+
       <svg width="58" height="58" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+
            stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+
         <path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>
+
       </svg>
+
       <span id="text">AUS</span>
+
     </button>
 
+ 
+
     <p id="hinweis" hidden>iPhone: Seite in der App „Bluefy“ öffnen &middot; Android/Laptop: Chrome oder Edge</p>
+
   </div>
 
-<script>
-const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-const RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
-const STATUS  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
-const NAME    = 'Buero-LED';   // muss genau wie GERAETENAME im Empfänger sein
+ 
 
-const knopf = document.getElementById('knopf');
-const text = document.getElementById('text');
-const punkt = document.getElementById('punkt');
+<script>
+
+// ---- Muss zum Empfänger-Code passen ----
+
+const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+
+const RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+
+const STATUS  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+const NAME    = 'Buero-LED';   // genau wie GERAETENAME im Empfänger
+
+ 
+
+const knopf   = document.getElementById('knopf');
+
+const text    = document.getElementById('text');
+
+const punkt   = document.getElementById('punkt');
+
 const hinweis = document.getElementById('hinweis');
 
+ 
+
 let geraet = null, rxChar = null, statusChar = null;
+
 let verbindet = false, sendet = false, neuTimer = null, wartezeit = 1000;
 
+ 
+
 let nummer = parseInt(localStorage.getItem('nr'), 10);
+
 if (isNaN(nummer)) nummer = Date.now() % 100000;
 
+ 
+
 // ---- Anzeige ----
+
 function setzeAnzeige(an) {
+
   knopf.classList.toggle('an', an);
+
   text.textContent = an ? 'AN' : 'AUS';
+
 }
+
 function istVerbunden() { return !!(geraet && geraet.gatt.connected && rxChar); }
+
 function zeigeVerbindung() { punkt.classList.toggle('ok', istVerbunden()); }
+
 function fehler() { if (navigator.vibrate) navigator.vibrate([40, 60, 40]); }
 
-// ---- Bluetooth ----
+ 
+
+// ---- Hilfsfunktionen ----
+
 const warte = ms => new Promise(r => setTimeout(r, ms));
+
 function mitTimeout(p, ms) {
+
   return Promise.race([p, new Promise((_, f) => setTimeout(() => f(new Error('Zeit')), ms))]);
+
 }
+
+ 
+
+// ---- Bluetooth ----
 
 // Schon erlaubten Empfänger wiederfinden (ohne Auswahlfenster)
+
 async function gemerktesGeraet() {
+
   if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return null;
+
   try {
+
     const liste = await navigator.bluetooth.getDevices();
+
     return liste.find(g => g.name === NAME) || null;
+
   } catch (e) { return null; }
+
 }
+
+ 
 
 function beiTrennung() {
+
   rxChar = null; statusChar = null;
+
   zeigeVerbindung();
+
   planeNeuverbindung();
+
 }
 
+ 
+
 function merkeGeraet(g) {
+
   if (geraet === g) return;
+
+  if (geraet) geraet.removeEventListener('gattserverdisconnected', beiTrennung);
+
   geraet = g;
+
   geraet.addEventListener('gattserverdisconnected', beiTrennung);
+
 }
+
+ 
 
 function statusGeaendert(e) { setzeAnzeige(e.target.value.getUint8(0) === 1); }
 
+ 
+
 async function verbinde(darfAuswaehlen) {
+
   if (istVerbunden()) return;
-  if (verbindet) { while (verbindet) await warte(100); if (istVerbunden()) return; }
-  verbindet = true;
-  try {
-    if (!geraet) { const g = await gemerktesGeraet(); if (g) merkeGeraet(g); }
-    if (!geraet) {
-      if (!darfAuswaehlen) throw new Error('kein Gerät');
-      // Auswahlfenster zeigt NUR den Empfänger "Buero-LED"
-      merkeGeraet(await navigator.bluetooth.requestDevice({
-        filters: [{ name: NAME, services: [SERVICE] }]
-      }));
-    }
-    const server  = await mitTimeout(geraet.gatt.connect(), 10000);
-    const service = await server.getPrimaryService(SERVICE);
-    rxChar = await service.getCharacteristic(RX);
-    try {
-      statusChar = await service.getCharacteristic(STATUS);
-      setzeAnzeige((await statusChar.readValue()).getUint8(0) === 1);
-      statusChar.addEventListener('characteristicvaluechanged', statusGeaendert);
-      await statusChar.startNotifications();   // Live-Updates vom Empfänger
-    } catch (e) { }
-    wartezeit = 1000;
-  } finally {
-    verbindet = false;
-    zeigeVerbindung();
+
+  if (verbindet) {
+
+    while (verbindet) await warte(100);
+
+    if (istVerbunden()) return;
+
   }
+
+  verbindet = true;
+
+  try {
+
+    if (!geraet) { const g = await gemerktesGeraet(); if (g) merkeGeraet(g); }
+
+    if (!geraet) {
+
+      if (!darfAuswaehlen) throw new Error('kein Gerät');
+
+      // Auswahlfenster zeigt NUR den Empfänger "Buero-LED"
+
+      merkeGeraet(await navigator.bluetooth.requestDevice({
+
+        filters: [{ name: NAME }],
+
+        optionalServices: [SERVICE]
+
+      }));
+
+    }
+
+    const server  = await mitTimeout(geraet.gatt.connect(), 10000);
+
+    const service = await server.getPrimaryService(SERVICE);
+
+    rxChar = await service.getCharacteristic(RX);
+
+    try {
+
+      statusChar = await service.getCharacteristic(STATUS);
+
+      setzeAnzeige((await statusChar.readValue()).getUint8(0) === 1);
+
+      statusChar.addEventListener('characteristicvaluechanged', statusGeaendert);
+
+      await statusChar.startNotifications();   // Live-Updates vom Empfänger
+
+    } catch (e) { statusChar = null; }
+
+    wartezeit = 1000;
+
+  } catch (e) {
+
+    rxChar = null; statusChar = null;
+
+    try { if (geraet && geraet.gatt.connected) geraet.gatt.disconnect(); } catch (_) {}
+
+    throw e;
+
+  } finally {
+
+    verbindet = false;
+
+    zeigeVerbindung();
+
+  }
+
 }
+
+ 
 
 // Automatisch neu verbinden, solange die Seite sichtbar ist (ohne Fenster)
+
 function planeNeuverbindung() {
+
   clearTimeout(neuTimer);
+
   if (document.hidden || !geraet) return;
+
   neuTimer = setTimeout(async () => {
+
     try { await verbinde(false); }
-    catch (e) { wartezeit = Math.min(wartezeit + wartezeit, 30000); planeNeuverbindung(); }
+
+    catch (e) { wartezeit = Math.min(wartezeit * 2, 30000); planeNeuverbindung(); }
+
   }, wartezeit);
+
 }
 
+ 
+
 async function umschalten() {
+
   if (sendet) return;
+
   if (!navigator.bluetooth) { hinweis.hidden = false; fehler(); return; }
+
   sendet = true;
+
+  knopf.classList.add('wartet');
+
   try {
+
     await verbinde(true);
+
     nummer = (nummer + 1) % 1000000;
+
     localStorage.setItem('nr', nummer);
+
     await rxChar.writeValueWithResponse(new TextEncoder().encode('T:' + nummer));
+
     if (!statusChar) setzeAnzeige(!knopf.classList.contains('an'));
+
     if (navigator.vibrate) navigator.vibrate(50);
+
   } catch (e) {
+
+    console.warn('Bluetooth:', e);
+
     fehler();
+
   } finally {
+
     sendet = false;
+
+    knopf.classList.remove('wartet');
+
   }
+
 }
+
+ 
 
 knopf.addEventListener('click', umschalten);
 
+ 
+
 // Zurück auf die Seite -> sofort wieder verbinden
+
 document.addEventListener('visibilitychange', () => {
+
   if (!document.hidden) { wartezeit = 500; planeNeuverbindung(); }
+
 });
 
+ 
+
 // Beim Öffnen: still verbinden, falls der Browser den Empfänger schon kennt
+
 if (!navigator.bluetooth) {
+
   hinweis.hidden = false;
+
 } else {
+
   verbinde(false).catch(() => planeNeuverbindung());
+
 }
+
+ 
+
+// ---- Als installierte Desktop-App: kleines Fenster ----
+
+if (matchMedia('(display-mode: standalone)').matches) {
+
+  try { window.resizeTo(240, 300); } catch (e) {}
+
+}
+
+ 
+
+// ---- Service Worker (nötig für "App installieren") ----
+
+if ('serviceWorker' in navigator) {
+
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+
+}
+
 </script>
+
 </body>
+
 </html>
