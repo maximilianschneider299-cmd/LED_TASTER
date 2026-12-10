@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -6,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="theme-color" content="#0f172a">
 <meta name="mobile-web-app-capable" content="yes">
-<title>LED Steuerung</title>
+<title>Büro-LED</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%2322c55e'/%3E%3Cpath d='M50 22v26M32 34a26 26 0 1 0 36 0' stroke='white' stroke-width='9' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root {
     --rot: #ef4444;  --rot-dunkel: #b91c1c;
@@ -50,7 +50,6 @@
                 inset 0 -8px 20px rgba(0, 0, 0, 0.25), inset 0 6px 14px rgba(255, 255, 255, 0.25);
   }
   #knopf:active { filter: brightness(0.9); }
-  #knopf svg { opacity: 0.95; }
   #text { margin-top: 10px; font-size: 24px; font-weight: 700; letter-spacing: 5px; }
   #hinweis { margin: 0; font-size: 13px; color: #94a3b8; text-align: center; }
 </style>
@@ -58,7 +57,7 @@
 <body>
   <div class="karte">
     <div class="kopf">
-      <h1>LED Steuerung</h1>
+      <h1>Büro-LED</h1>
       <span id="punkt" title="Verbindung"></span>
     </div>
 
@@ -77,7 +76,7 @@
 const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
 const STATUS  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
-const NAME    = 'LED-Empfaenger';
+const NAME    = 'Buero-LED';   // muss genau wie GERAETENAME im Empfänger sein
 
 const knopf = document.getElementById('knopf');
 const text = document.getElementById('text');
@@ -90,6 +89,7 @@ let verbindet = false, sendet = false, neuTimer = null, wartezeit = 1000;
 let nummer = parseInt(localStorage.getItem('nr'), 10);
 if (isNaN(nummer)) nummer = Date.now() % 100000;
 
+// ---- Anzeige ----
 function setzeAnzeige(an) {
   knopf.classList.toggle('an', an);
   text.textContent = an ? 'AN' : 'AUS';
@@ -98,11 +98,13 @@ function istVerbunden() { return !!(geraet && geraet.gatt.connected && rxChar); 
 function zeigeVerbindung() { punkt.classList.toggle('ok', istVerbunden()); }
 function fehler() { if (navigator.vibrate) navigator.vibrate([40, 60, 40]); }
 
+// ---- Bluetooth ----
 const warte = ms => new Promise(r => setTimeout(r, ms));
 function mitTimeout(p, ms) {
   return Promise.race([p, new Promise((_, f) => setTimeout(() => f(new Error('Zeit')), ms))]);
 }
 
+// Schon erlaubten Empfänger wiederfinden (ohne Auswahlfenster)
 async function gemerktesGeraet() {
   if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return null;
   try {
@@ -133,7 +135,10 @@ async function verbinde(darfAuswaehlen) {
     if (!geraet) { const g = await gemerktesGeraet(); if (g) merkeGeraet(g); }
     if (!geraet) {
       if (!darfAuswaehlen) throw new Error('kein Gerät');
-      merkeGeraet(await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVICE] }] }));
+      // Auswahlfenster zeigt NUR den Empfänger "Buero-LED"
+      merkeGeraet(await navigator.bluetooth.requestDevice({
+        filters: [{ name: NAME, services: [SERVICE] }]
+      }));
     }
     const server  = await mitTimeout(geraet.gatt.connect(), 10000);
     const service = await server.getPrimaryService(SERVICE);
@@ -142,7 +147,7 @@ async function verbinde(darfAuswaehlen) {
       statusChar = await service.getCharacteristic(STATUS);
       setzeAnzeige((await statusChar.readValue()).getUint8(0) === 1);
       statusChar.addEventListener('characteristicvaluechanged', statusGeaendert);
-      await statusChar.startNotifications();
+      await statusChar.startNotifications();   // Live-Updates vom Empfänger
     } catch (e) { }
     wartezeit = 1000;
   } finally {
@@ -151,6 +156,7 @@ async function verbinde(darfAuswaehlen) {
   }
 }
 
+// Automatisch neu verbinden, solange die Seite sichtbar ist (ohne Fenster)
 function planeNeuverbindung() {
   clearTimeout(neuTimer);
   if (document.hidden || !geraet) return;
@@ -180,10 +186,12 @@ async function umschalten() {
 
 knopf.addEventListener('click', umschalten);
 
+// Zurück auf die Seite -> sofort wieder verbinden
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { wartezeit = 500; planeNeuverbindung(); }
 });
 
+// Beim Öffnen: still verbinden, falls der Browser den Empfänger schon kennt
 if (!navigator.bluetooth) {
   hinweis.hidden = false;
 } else {
