@@ -10,13 +10,11 @@
 
 <meta name="theme-color" content="#0f172a">
 
-<meta name="mobile-web-app-capable" content="yes">
-
 <title>Büro-LED</title>
 
 <link rel="manifest" href="manifest.json">
 
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" id="favicon" href="icon.svg" type="image/svg+xml">
 
 <style>
 
@@ -66,7 +64,7 @@
 
     width:220px; height:220px; border-radius:50%; border:none; cursor:pointer;
 
-    font-family:inherit; color:#fff; -webkit-tap-highlight-color:transparent;
+    font-family:inherit; color:#fff; outline:none; -webkit-tap-highlight-color:transparent;
 
     display:flex; flex-direction:column; align-items:center; justify-content:center;
 
@@ -76,7 +74,7 @@
 
                inset 0 -8px 20px rgba(0,0,0,.25), inset 0 6px 14px rgba(255,255,255,.25);
 
-    transition:background .4s, box-shadow .4s, filter .15s;
+    transition:background .4s, box-shadow .4s, filter .15s, transform .15s;
 
   }
 
@@ -90,7 +88,7 @@
 
   }
 
-  /* Nicht verbunden: grauer VERBINDEN-Knopf (steht absichtlich nach .an) */
+  /* Nicht verbunden: grau (steht absichtlich nach .an) */
 
   #knopf.getrennt {
 
@@ -102,15 +100,15 @@
 
   }
 
-  #knopf:active { filter:brightness(.9); }
+  #knopf:active { transform:scale(.97); }
 
-  #knopf.wartet { filter:brightness(.7); }
+  #knopf.wartet { filter:brightness(.8); animation:puls 1.1s ease-in-out infinite; }
+
+  @keyframes puls { 50% { transform:scale(.95); } }
 
   #text { margin-top:10px; font-size:24px; font-weight:700; letter-spacing:5px; }
 
   #knopf.getrennt #text { font-size:17px; letter-spacing:2px; }
-
- 
 
   #meldung { margin:0; font-size:13px; color:#94a3b8; text-align:center; min-height:16px; }
 
@@ -156,7 +154,7 @@
 
  
 
-    <button id="knopf" class="getrennt" aria-label="LED schalten">
+    <button id="knopf" class="getrennt" aria-label="LED schalten" aria-pressed="false">
 
       <svg width="58" height="58" viewBox="0 0 24 24" fill="none" stroke="currentColor"
 
@@ -172,7 +170,7 @@
 
  
 
-    <p id="meldung"></p>
+    <p id="meldung" role="status"></p>
 
   </div>
 
@@ -180,7 +178,11 @@
 
 <script>
 
-// ================= EINSTELLUNGEN =================
+'use strict';
+
+ 
+
+// ================= EINSTELLUNGEN (müssen zum ESP32 passen) =================
 
 const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 
@@ -188,7 +190,19 @@ const RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
 
 const STATUS  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 
-const NAME    = 'Buero-LED';                 // genau wie GERAETENAME im ESP32
+const NAME    = 'Buero-LED';     // = GERAETENAME im ESP32
+
+const TAG_START = 6;             // = NACHT_ENDE im ESP32
+
+const TAG_ENDE  = 18;            // = NACHT_START im ESP32
+
+ 
+
+const TIMEOUT_VERBINDEN = 10000;
+
+const TIMEOUT_SENDEN    = 5000;
+
+const TIMEOUT_SIGNAL    = 8000;
 
  
 
@@ -198,27 +212,95 @@ const AKTION = (new URLSearchParams(location.search).get('aktion') || '').toLowe
 
  
 
-// ================= ANZEIGE =================
+// ================= ZUSTAND =================
 
-const knopf   = document.getElementById('knopf');
+const $ = id => document.getElementById(id);
 
-const text    = document.getElementById('text');
+const knopf = $('knopf'), text = $('text'), punkt = $('punkt'),
 
-const punkt   = document.getElementById('punkt');
-
-const meldung = document.getElementById('meldung');
+      meldung = $('meldung'), favicon = $('favicon');
 
  
 
 let geraet = null, rxChar = null, statusChar = null;
 
-let verbindet = false, sendet = false, neuTimer = null, wartezeit = 1000;
+let verbindet = false, sendet = false, btAus = false;
+
+let neuTimer = null, wartezeit = 1000;
 
  
 
 let nummer = parseInt(localStorage.getItem('nr'), 10);
 
 if (isNaN(nummer)) nummer = Date.now() % 100000;
+
+ 
+
+// ================= HILFSFUNKTIONEN =================
+
+const warte = ms => new Promise(r => setTimeout(r, ms));
+
+ 
+
+function mitTimeout(p, ms) {
+
+  let t;
+
+  return Promise.race([
+
+    p,
+
+    new Promise((_, f) => { t = setTimeout(() => f(new Error('Zeitüberschreitung')), ms); })
+
+  ]).finally(() => clearTimeout(t));
+
+}
+
+ 
+
+function istBetriebszeit() {
+
+  const d = new Date(), tag = d.getDay(), h = d.getHours();
+
+  return tag >= 1 && tag <= 5 && h >= TAG_START && h < TAG_ENDE;
+
+}
+
+ 
+
+// Verständliche Meldung zu einem Fehler
+
+function grundText(e) {
+
+  if (btAus) return 'Bluetooth am Laptop einschalten';
+
+  if (!istBetriebszeit()) return `LED schläft – Mo–Fr ${TAG_START}–${TAG_ENDE} Uhr`;
+
+  switch (e && e.name) {
+
+    case 'NotFoundError':   return '';                        // Auswahl abgebrochen
+
+    case 'SecurityError':
+
+    case 'NotAllowedError': return 'Bluetooth gesperrt (IT)';
+
+    case 'NetworkError':    return 'LED nicht erreichbar';
+
+  }
+
+  if (e && e.message === 'Zeitüberschreitung') return 'LED antwortet nicht';
+
+  return 'Fehler – nochmal drücken';
+
+}
+
+ 
+
+// ================= ANZEIGE =================
+
+const FARBE = { an: '#22c55e', aus: '#ef4444', weg: '#64748b' };
+
+let letzterZustand = '';
 
  
 
@@ -230,55 +312,93 @@ function zeige(t) { meldung.textContent = t || ''; }
 
  
 
-// Grau + VERBINDEN, solange keine echte Verbindung besteht
+function zeichneFavicon(farbe) {
 
-function zeigeVerbindung() {
+  const svg = `<svg xmlns=http://www.w3.org/2000/svg viewBox="0 0 100 100">` +
 
-  const ok = istVerbunden();
+    `<circle cx="50" cy="50" r="46" fill="${farbe}"/>` +
+
+    `<path d="M50 22v26M32 34a26 26 0 1 0 36 0" stroke="white" stroke-width="9" ` +
+
+    `fill="none" stroke-linecap="round"/></svg>`;
+
+  favicon.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+
+}
+
+ 
+
+// Knopf, Punkt, Fenstertitel und Symbol an den Zustand anpassen
+
+function aktualisiere() {
+
+  const ok = istVerbunden(), an = istAn();
+
+  const zustand = !ok ? 'weg' : an ? 'an' : 'aus';
 
   punkt.classList.toggle('ok', ok);
 
   knopf.classList.toggle('getrennt', !ok);
 
-  text.textContent = ok ? (istAn() ? 'AN' : 'AUS') : 'VERBINDEN';
+  knopf.setAttribute('aria-pressed', String(ok && an));
+
+  text.textContent = ok ? (an ? 'AN' : 'AUS') : 'VERBINDEN';
+
+  if (zustand !== letzterZustand) {
+
+    letzterZustand = zustand;
+
+    zeichneFavicon(FARBE[zustand]);
+
+    document.title = { an: '● AN', aus: '○ AUS', weg: 'getrennt' }[zustand] + ' – Büro-LED';
+
+  }
 
 }
 
  
 
-function setzeAnzeige(an) {
-
-  knopf.classList.toggle('an', an);
-
-  zeigeVerbindung();
-
-}
-
- 
-
-const warte = ms => new Promise(r => setTimeout(r, ms));
-
-function mitTimeout(p, ms) {
-
-  return Promise.race([p, new Promise((_, f) => setTimeout(() => f(new Error('Zeitüberschreitung')), ms))]);
-
-}
+function setzeAn(an) { knopf.classList.toggle('an', an); aktualisiere(); }
 
  
 
 // ================= BLUETOOTH =================
 
+async function pruefeAdapter() {
+
+  const bt = navigator.bluetooth;
+
+  if (!bt.getAvailability) return;
+
+  try { btAus = !(await bt.getAvailability()); } catch (e) {}
+
+  bt.addEventListener('availabilitychanged', e => {
+
+    btAus = !e.value;
+
+    if (btAus) { zeige(grundText()); return; }
+
+    zeige('');
+
+    wartezeit = 500;
+
+    planeNeuverbindung();
+
+  });
+
+}
+
+ 
+
 // Gerät, das der Browser sich gemerkt hat (ohne Auswahlfenster)
 
 async function gemerktesGeraet() {
 
-  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return null;
+  if (!navigator.bluetooth.getDevices) return null;
 
   try {
 
-    const liste = await navigator.bluetooth.getDevices();
-
-    return liste.find(g => g.name === NAME) || null;
+    return (await navigator.bluetooth.getDevices()).find(g => g.name === NAME) || null;
 
   } catch (e) { return null; }
 
@@ -286,7 +406,7 @@ async function gemerktesGeraet() {
 
  
 
-// Bei gemerkten Geräten erst auf das Funksignal warten
+// Bei gemerkten Geräten erst auf das Funksignal warten, sonst scheitert connect() oft
 
 async function aufSignalWarten(g, ms) {
 
@@ -300,7 +420,7 @@ async function aufSignalWarten(g, ms) {
 
     await new Promise((ok, fail) => {
 
-      const t = setTimeout(() => fail(new Error('nicht in Reichweite')), ms);
+      const t = setTimeout(() => fail(new Error('kein Signal')), ms);
 
       hoerer = () => { clearTimeout(t); ok(); };
 
@@ -326,17 +446,15 @@ async function aufSignalWarten(g, ms) {
 
  
 
-function beiTrennung() { rxChar = null; statusChar = null; zeigeVerbindung(); planeNeuverbindung(); }
+function beiTrennung() {
 
- 
+  rxChar = null; statusChar = null;
 
-function vergissGeraet() {
+  aktualisiere();
 
-  if (geraet) geraet.removeEventListener('gattserverdisconnected', beiTrennung);
+  wartezeit = 1000;
 
-  geraet = null; rxChar = null; statusChar = null;
-
-  zeigeVerbindung();
+  planeNeuverbindung();
 
 }
 
@@ -346,7 +464,7 @@ function merkeGeraet(g) {
 
   if (geraet === g) return;
 
-  vergissGeraet();
+  if (geraet) geraet.removeEventListener('gattserverdisconnected', beiTrennung);
 
   geraet = g;
 
@@ -356,7 +474,7 @@ function merkeGeraet(g) {
 
  
 
-function statusGeaendert(e) { setzeAnzeige(e.target.value.getUint8(0) === 1); }
+function statusGeaendert(e) { setzeAn(e.target.value.getUint8(0) === 1); }
 
  
 
@@ -364,7 +482,13 @@ async function verbinde(darfAuswaehlen) {
 
   if (istVerbunden()) return;
 
-  if (verbindet) { while (verbindet) await warte(100); if (istVerbunden()) return; }
+  if (verbindet) {
+
+    while (verbindet) await warte(100);
+
+    if (istVerbunden()) return;
+
+  }
 
   verbindet = true;
 
@@ -390,11 +514,11 @@ async function verbinde(darfAuswaehlen) {
 
     }
 
-    if (!neuGewaehlt) await aufSignalWarten(geraet, 8000);
+    if (!neuGewaehlt) await aufSignalWarten(geraet, TIMEOUT_SIGNAL);
 
  
 
-    const server  = await mitTimeout(geraet.gatt.connect(), 10000);
+    const server  = await mitTimeout(geraet.gatt.connect(), TIMEOUT_VERBINDEN);
 
     const service = await server.getPrimaryService(SERVICE);
 
@@ -404,11 +528,13 @@ async function verbinde(darfAuswaehlen) {
 
       statusChar = await service.getCharacteristic(STATUS);
 
-      setzeAnzeige((await statusChar.readValue()).getUint8(0) === 1);
+      statusChar.removeEventListener('characteristicvaluechanged', statusGeaendert);
 
       statusChar.addEventListener('characteristicvaluechanged', statusGeaendert);
 
-      await statusChar.startNotifications();   // Live-Status vom ESP32
+      setzeAn((await statusChar.readValue()).getUint8(0) === 1);
+
+      await statusChar.startNotifications();          // Live-Status vom ESP32
 
     } catch (e) { statusChar = null; }
 
@@ -426,7 +552,7 @@ async function verbinde(darfAuswaehlen) {
 
     verbindet = false;
 
-    zeigeVerbindung();
+    aktualisiere();
 
   }
 
@@ -434,21 +560,35 @@ async function verbinde(darfAuswaehlen) {
 
  
 
-// Im Hintergrund neu verbinden (nur normales Fenster)
+// Im Hintergrund neu verbinden – auch wenn das Fenster minimiert ist
 
 function planeNeuverbindung() {
 
   clearTimeout(neuTimer);
 
-  if (AKTION || document.hidden || !geraet) return;
+  if (AKTION || !geraet || istVerbunden()) return;
+
+  const ms = istBetriebszeit() && !btAus ? wartezeit : 60000;   // nachts nur 1x pro Minute
 
   neuTimer = setTimeout(async () => {
 
-    try { await verbinde(false); }
+    try {
 
-    catch (e) { wartezeit = Math.min(wartezeit * 2, 30000); planeNeuverbindung(); }
+      await verbinde(false);
 
-  }, wartezeit);
+      zeige('');
+
+    } catch (e) {
+
+      wartezeit = Math.min(wartezeit * 2, 30000);
+
+      if (btAus || !istBetriebszeit()) zeige(grundText(e));
+
+      planeNeuverbindung();
+
+    }
+
+  }, ms);
 
 }
 
@@ -462,9 +602,15 @@ async function sende(befehl) {
 
   localStorage.setItem('nr', nummer);
 
-  await rxChar.writeValueWithResponse(new TextEncoder().encode(befehl + ':' + nummer));
+  await mitTimeout(
 
-  if (!statusChar) setzeAnzeige(befehl === 'AN' ? true : befehl === 'AUS' ? false : !istAn());
+    rxChar.writeValueWithResponse(new TextEncoder().encode(befehl + ':' + nummer)),
+
+    TIMEOUT_SENDEN
+
+  );
+
+  if (!statusChar) setzeAn(befehl === 'AN' ? true : befehl === 'AUS' ? false : !istAn());
 
 }
 
@@ -486,13 +632,17 @@ async function knopfGedrueckt() {
 
   if (!navigator.bluetooth) { zeige('Bitte Chrome oder Edge verwenden'); return; }
 
+  if (btAus) { zeige(grundText()); return; }
+
+ 
+
   const nurVerbinden = !istVerbunden();      // grauer Knopf -> nur verbinden, nicht schalten
 
   sendet = true;
 
   knopf.classList.add('wartet');
 
-  zeige(nurVerbinden ? (geraet ? 'verbinde…' : 'Buero-LED auswählen…') : '');
+  zeige(nurVerbinden ? 'verbinde…' : '');
 
   try {
 
@@ -518,9 +668,9 @@ async function knopfGedrueckt() {
 
     console.warn('Bluetooth:', e);
 
-    vergissGeraet();                         // nächster Klick zeigt das Auswahlfenster
+    zeige(grundText(e));
 
-    zeige(e.name === 'NotFoundError' ? '' : 'Fehler – nochmal drücken');
+    planeNeuverbindung();
 
   } finally {
 
@@ -528,7 +678,7 @@ async function knopfGedrueckt() {
 
     knopf.classList.remove('wartet');
 
-    zeigeVerbindung();
+    aktualisiere();
 
   }
 
@@ -576,9 +726,7 @@ async function schnellAktion() {
 
     console.warn('Schnellaktion:', e);
 
-    vergissGeraet();
-
-    zeige('Knopf drücken zum Verbinden');
+    zeige(geraet ? grundText(e) : 'Knopf drücken zum Verbinden');
 
   } finally {
 
@@ -586,7 +734,7 @@ async function schnellAktion() {
 
     knopf.classList.remove('wartet');
 
-    zeigeVerbindung();
+    aktualisiere();
 
   }
 
@@ -596,11 +744,29 @@ async function schnellAktion() {
 
 // ================= START =================
 
-zeigeVerbindung();                           // startet grau mit VERBINDEN
+aktualisiere();
 
 knopf.addEventListener('click', knopfGedrueckt);
 
  
+
+// Leertaste / Enter schalten, auch wenn der Knopf nicht fokussiert ist
+
+document.addEventListener('keydown', e => {
+
+  if ((e.code === 'Space' || e.code === 'Enter') && e.target !== knopf && !e.repeat) {
+
+    e.preventDefault();
+
+    knopfGedrueckt();
+
+  }
+
+});
+
+ 
+
+// Fenster wieder sichtbar -> sofort neu verbinden
 
 document.addEventListener('visibilitychange', () => {
 
@@ -614,13 +780,17 @@ if (!navigator.bluetooth) {
 
   zeige('Bitte Chrome oder Edge verwenden');
 
-} else if (AKTION) {
-
-  schnellAktion();
-
 } else {
 
-  verbinde(false).catch(() => planeNeuverbindung());   // still verbinden, falls bekannt
+  pruefeAdapter().then(() => {
+
+    if (btAus) zeige(grundText());
+
+    if (AKTION) schnellAktion();
+
+    else verbinde(false).catch(() => planeNeuverbindung());   // still verbinden, falls bekannt
+
+  });
 
 }
 
@@ -629,6 +799,10 @@ if (!navigator.bluetooth) {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 </script>
+
+</body>
+
+</html>
 
 </body>
 
