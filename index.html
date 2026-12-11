@@ -1,3 +1,5 @@
+ 
+
 <!DOCTYPE html>
 
 <html lang="de">
@@ -74,7 +76,7 @@
 
                inset 0 -8px 20px rgba(0,0,0,.25), inset 0 6px 14px rgba(255,255,255,.25);
 
-    transition:background .4s, box-shadow .4s, filter .15s, transform .15s;
+    transition:background .2s, box-shadow .2s, filter .15s, transform .1s;
 
   }
 
@@ -202,7 +204,7 @@ const TIMEOUT_VERBINDEN = 10000;
 
 const TIMEOUT_SENDEN    = 5000;
 
-const TIMEOUT_SIGNAL    = 8000;
+const TIMEOUT_SIGNAL    = 3000;  // nur als Notlösung, wenn direktes Verbinden scheitert
 
  
 
@@ -406,7 +408,7 @@ async function gemerktesGeraet() {
 
  
 
-// Bei gemerkten Geräten erst auf das Funksignal warten, sonst scheitert connect() oft
+// Notlösung: kurz auf das Funksignal eines gemerkten Geräts warten
 
 async function aufSignalWarten(g, ms) {
 
@@ -432,13 +434,35 @@ async function aufSignalWarten(g, ms) {
 
   } catch (e) {
 
-    // trotzdem verbinden versuchen
+    // egal – danach trotzdem verbinden
 
   } finally {
 
     ac.abort();
 
     if (hoerer) g.removeEventListener('advertisementreceived', hoerer);
+
+  }
+
+}
+
+ 
+
+// Erst direkt verbinden (schnell). Nur wenn das scheitert: kurz auf Signal warten + 2. Versuch
+
+async function gattVerbinden(neuGewaehlt) {
+
+  try {
+
+    return await mitTimeout(geraet.gatt.connect(), TIMEOUT_VERBINDEN);
+
+  } catch (e) {
+
+    if (neuGewaehlt) throw e;
+
+    await aufSignalWarten(geraet, TIMEOUT_SIGNAL);
+
+    return await mitTimeout(geraet.gatt.connect(), TIMEOUT_VERBINDEN);
 
   }
 
@@ -484,7 +508,7 @@ async function verbinde(darfAuswaehlen) {
 
   if (verbindet) {
 
-    while (verbindet) await warte(100);
+    while (verbindet) await warte(50);
 
     if (istVerbunden()) return;
 
@@ -514,11 +538,9 @@ async function verbinde(darfAuswaehlen) {
 
     }
 
-    if (!neuGewaehlt) await aufSignalWarten(geraet, TIMEOUT_SIGNAL);
-
  
 
-    const server  = await mitTimeout(geraet.gatt.connect(), TIMEOUT_VERBINDEN);
+    const server  = await gattVerbinden(neuGewaehlt);
 
     const service = await server.getPrimaryService(SERVICE);
 
@@ -610,8 +632,6 @@ async function sende(befehl) {
 
   );
 
-  if (!statusChar) setzeAn(befehl === 'AN' ? true : befehl === 'AUS' ? false : !istAn());
-
 }
 
  
@@ -619,6 +639,30 @@ async function sende(befehl) {
 function befehlAusAktion() {
 
   return AKTION === 'an' ? 'AN' : AKTION === 'aus' ? 'AUS' : 'T';
+
+}
+
+ 
+
+// Sofort anzeigen, dann senden. Bei Fehler zurückspringen.
+
+async function schalte(befehl) {
+
+  const vorher = istAn();
+
+  setzeAn(befehl === 'AN' ? true : befehl === 'AUS' ? false : !vorher);
+
+  try {
+
+    await sende(befehl);
+
+  } catch (e) {
+
+    setzeAn(vorher);
+
+    throw e;
+
+  }
 
 }
 
@@ -640,9 +684,7 @@ async function knopfGedrueckt() {
 
   sendet = true;
 
-  knopf.classList.add('wartet');
-
-  zeige(nurVerbinden ? 'verbinde…' : '');
+  if (nurVerbinden) { knopf.classList.add('wartet'); zeige('verbinde…'); }
 
   try {
 
@@ -656,7 +698,7 @@ async function knopfGedrueckt() {
 
     } else {
 
-      await sende(AKTION ? befehlAusAktion() : 'T');
+      await schalte(AKTION ? befehlAusAktion() : 'T');
 
       zeige('');
 
@@ -718,7 +760,7 @@ async function schnellAktion() {
 
     await verbinde(false);                   // klappt nur, wenn der Browser das Gerät kennt
 
-    await sende(befehlAusAktion());
+    await schalte(befehlAusAktion());
 
     schliessen();
 
@@ -799,10 +841,6 @@ if (!navigator.bluetooth) {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 </script>
-
-</body>
-
-</html>
 
 </body>
 
