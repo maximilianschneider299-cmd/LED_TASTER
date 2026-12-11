@@ -1,33 +1,145 @@
 <!DOCTYPE html>
 
-<html><body style="background:#222;color:#fff;font-family:sans-serif;padding:20px">
+<html lang="de"><head><meta charset="utf-8"><title>Roter Button – ICO</title>
 
-<button onclick="mach(192)">icon-192.png herunterladen</button>
+<style>
 
-<button onclick="mach(512)">icon-512.png herunterladen</button>
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0f172a;color:#e2e8f0;font-family:system-ui,Segoe UI,Arial,sans-serif}
+
+.vorschau{display:flex;gap:18px;align-items:flex-end}
+
+.vorschau div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:#94a3b8}
+
+button{padding:14px 26px;font-size:16px;font-weight:700;border:none;border-radius:12px;background:#ef4444;color:#fff;cursor:pointer}
+
+</style></head>
+
+<body>
+
+<h2 style="margin:0">Roter Button als Windows-Icon</h2>
+
+<div class="vorschau" id="vorschau"></div>
+
+<button id="dl">led-rot.ico herunterladen</button>
 
 <script>
 
-function mach(g) {
+const GROESSEN = [16, 32, 48, 64, 128, 256];
+
+ 
+
+function zeichne(g) {
 
   const c = document.createElement('canvas'); c.width = c.height = g;
 
   const x = c.getContext('2d'), s = g / 100;
 
-  x.fillStyle = '#0f172a'; x.fillRect(0, 0, g, g);
+  // dunkler Ring
 
-  x.fillStyle = '#22c55e'; x.beginPath(); x.arc(50*s, 50*s, 46*s, 0, 7); x.fill();
+  let gr = x.createLinearGradient(0, 0, 0, g);
 
-  x.strokeStyle = '#fff'; x.lineWidth = 9*s; x.lineCap = 'round';
+  gr.addColorStop(0, '#3f3f46'); gr.addColorStop(1, '#18181b');
 
-  x.beginPath(); x.moveTo(50*s, 22*s); x.lineTo(50*s, 48*s); x.stroke();
+  x.fillStyle = gr; x.beginPath(); x.arc(50*s, 50*s, 48*s, 0, Math.PI*2); x.fill();
 
-  x.beginPath(); x.arc(50*s, 52*s, 26*s, -0.95, Math.PI + 0.95, true); x.stroke();
+  // roter Knopf
 
-  const a = document.createElement('a');
+  gr = x.createRadialGradient(50*s, 36*s, 4*s, 50*s, 50*s, 42*s);
 
-  a.download = 'icon-' + g + '.png'; a.href = c.toDataURL('image/png'); a.click();
+  gr.addColorStop(0, '#fca5a5'); gr.addColorStop(.35, '#ef4444'); gr.addColorStop(1, '#991b1b');
+
+  x.fillStyle = gr; x.beginPath(); x.arc(50*s, 50*s, 41*s, 0, Math.PI*2); x.fill();
+
+  // Glanz
+
+  if (g >= 32) {
+
+    gr = x.createLinearGradient(0, 10*s, 0, 50*s);
+
+    gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+
+    x.fillStyle = gr; x.beginPath(); x.ellipse(50*s, 30*s, 28*s, 17*s, 0, 0, Math.PI*2); x.fill();
+
+  }
+
+  // Power-Symbol
+
+  x.strokeStyle = '#fff'; x.lineCap = 'round'; x.lineWidth = Math.max(1.6, (g <= 16 ? 11 : 8) * s);
+
+  x.beginPath(); x.moveTo(50*s, 27*s); x.lineTo(50*s, 50*s); x.stroke();
+
+  x.beginPath(); x.arc(50*s, 54*s, 20*s, -0.95, Math.PI + 0.95, true); x.stroke();
+
+  return c;
 
 }
 
-</script></body></html>
+ 
+
+const alsPng = c => new Promise(r => c.toBlob(r, 'image/png'));
+
+ 
+
+async function erstelleIco() {
+
+  const bilder = [];
+
+  for (const g of GROESSEN)
+
+    bilder.push({ g, d: new Uint8Array(await (await alsPng(zeichne(g))).arrayBuffer()) });
+
+  const kopf = 6 + 16 * bilder.length;
+
+  let gesamt = kopf; bilder.forEach(b => gesamt += b.d.length);
+
+  const buf = new Uint8Array(gesamt), v = new DataView(buf.buffer);
+
+  v.setUint16(2, 1, true); v.setUint16(4, bilder.length, true);
+
+  let off = kopf;
+
+  bilder.forEach((b, i) => {
+
+    const e = 6 + 16 * i;
+
+    v.setUint8(e, b.g >= 256 ? 0 : b.g); v.setUint8(e + 1, b.g >= 256 ? 0 : b.g);
+
+    v.setUint16(e + 4, 1, true); v.setUint16(e + 6, 32, true);
+
+    v.setUint32(e + 8, b.d.length, true); v.setUint32(e + 12, off, true);
+
+    buf.set(b.d, off); off += b.d.length;
+
+  });
+
+  return new Blob([buf], { type: 'image/x-icon' });
+
+}
+
+ 
+
+const vs = document.getElementById('vorschau');
+
+[16, 32, 48, 128].forEach(g => {
+
+  const d = document.createElement('div'); d.appendChild(zeichne(g)); d.append(g + ' px'); vs.appendChild(d);
+
+});
+
+ 
+
+document.getElementById('dl').onclick = async () => {
+
+  const a = document.createElement('a');
+
+  a.href = URL.createObjectURL(await erstelleIco());
+
+  a.download = 'led-rot.ico';
+
+  document.body.appendChild(a); a.click(); a.remove();
+
+};
+
+</script>
+
+</body></html>
