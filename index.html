@@ -18,8 +18,6 @@
 
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 
-<script src=https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js></script>
-
 <style>
 
   :root { --rot:#ef4444; --rot-dunkel:#b91c1c; --gruen:#22c55e; --gruen-dunkel:#15803d; }
@@ -92,7 +90,7 @@
 
   }
 
-  /* Noch nicht verbunden: grauer VERBINDEN-Knopf */
+  /* Nicht verbunden: grauer VERBINDEN-Knopf (steht absichtlich nach .an) */
 
   #knopf.getrennt {
 
@@ -116,8 +114,6 @@
 
   #meldung { margin:0; font-size:13px; color:#94a3b8; text-align:center; min-height:16px; }
 
-  #auto { display:flex; align-items:center; gap:6px; font-size:13px; color:#94a3b8; cursor:pointer; }
-
  
 
   /* Kleines Fenster (Desktop-Verknüpfung) */
@@ -138,7 +134,7 @@
 
     #knopf.getrennt #text { font-size:12px; letter-spacing:1px; }
 
-    #meldung, #auto { font-size:11px; }
+    #meldung { font-size:11px; }
 
   }
 
@@ -176,8 +172,6 @@
 
  
 
-    <label id="auto" hidden><input type="checkbox" id="autoAn"> Outlook-Status</label>
-
     <p id="meldung"></p>
 
   </div>
@@ -198,29 +192,9 @@ const NAME    = 'Buero-LED';                 // genau wie GERAETENAME im ESP32
 
  
 
-// Outlook (nur nötig, wenn die IT eine App-Registrierung angelegt hat)
-
-const CLIENT_ID = 'HIER-CLIENT-ID-EINTRAGEN';
-
-const TENANT_ID = 'HIER-TENANT-ID-EINTRAGEN';
-
-const WEBSITE   = 'https://maximilianschneider299-cmd.github.io/LED_TASTER/';
-
-const BESCHAEFTIGT = ['Busy', 'BusyIdle', 'DoNotDisturb'];   // LED an bei diesen Status
-
-const ABFRAGE_MS   = 30000;
-
- 
-
 // ?aktion=umschalten | an | aus  -> schalten und Fenster schließen
 
 const AKTION = (new URLSearchParams(location.search).get('aktion') || '').toLowerCase();
-
-// Seite läuft nur als Microsoft-Anmeldefenster -> nichts tun
-
-const IST_POPUP = /[#&](code|error)=/.test(location.hash);
-
-const OUTLOOK_EINGERICHTET = !CLIENT_ID.startsWith('HIER');
 
  
 
@@ -233,10 +207,6 @@ const text    = document.getElementById('text');
 const punkt   = document.getElementById('punkt');
 
 const meldung = document.getElementById('meldung');
-
-const autoBox = document.getElementById('auto');
-
-const autoAn  = document.getElementById('autoAn');
 
  
 
@@ -260,7 +230,7 @@ function zeige(t) { meldung.textContent = t || ''; }
 
  
 
-// Knopf-Text und Farbe passend zum Zustand
+// Grau + VERBINDEN, solange keine echte Verbindung besteht
 
 function zeigeVerbindung() {
 
@@ -268,11 +238,9 @@ function zeigeVerbindung() {
 
   punkt.classList.toggle('ok', ok);
 
-  const neu = !ok && !geraet;                // noch nie verbunden -> grau
+  knopf.classList.toggle('getrennt', !ok);
 
-  knopf.classList.toggle('getrennt', neu);
-
-  text.textContent = neu ? 'VERBINDEN' : (istAn() ? 'AN' : 'AUS');
+  text.textContent = ok ? (istAn() ? 'AN' : 'AUS') : 'VERBINDEN';
 
 }
 
@@ -310,7 +278,7 @@ async function gemerktesGeraet() {
 
     const liste = await navigator.bluetooth.getDevices();
 
-    return liste.find(g => g.name === NAME) || liste[0] || null;
+    return liste.find(g => g.name === NAME) || null;
 
   } catch (e) { return null; }
 
@@ -318,7 +286,7 @@ async function gemerktesGeraet() {
 
  
 
-// Bei gemerkten Geräten erst auf das Funksignal warten, sonst klappt connect() oft nicht
+// Bei gemerkten Geräten erst auf das Funksignal warten
 
 async function aufSignalWarten(g, ms) {
 
@@ -518,19 +486,19 @@ async function knopfGedrueckt() {
 
   if (!navigator.bluetooth) { zeige('Bitte Chrome oder Edge verwenden'); return; }
 
-  const ersteVerbindung = !geraet;           // noch nicht verbunden -> nur koppeln
+  const nurVerbinden = !istVerbunden();      // grauer Knopf -> nur verbinden, nicht schalten
 
   sendet = true;
 
   knopf.classList.add('wartet');
 
-  zeige(ersteVerbindung ? 'Buero-LED auswählen…' : 'verbinde…');
+  zeige(nurVerbinden ? (geraet ? 'verbinde…' : 'Buero-LED auswählen…') : '');
 
   try {
 
     await verbinde(true);
 
-    if (ersteVerbindung && !AKTION) {
+    if (nurVerbinden && !AKTION) {
 
       zeige('Verbunden ✓');
 
@@ -550,7 +518,7 @@ async function knopfGedrueckt() {
 
     console.warn('Bluetooth:', e);
 
-    vergissGeraet();                         // nächster Klick zeigt wieder das Auswahlfenster
+    vergissGeraet();                         // nächster Klick zeigt das Auswahlfenster
 
     zeige(e.name === 'NotFoundError' ? '' : 'Fehler – nochmal drücken');
 
@@ -626,183 +594,39 @@ async function schnellAktion() {
 
  
 
-// ================= OUTLOOK / TEAMS-STATUS =================
+// ================= START =================
 
-const SCOPES = ['Presence.Read'];
+zeigeVerbindung();                           // startet grau mit VERBINDEN
 
-let msalApp = null, konto = null, autoTimer = null;
-
-const STATUS_TEXT = {
-
-  Available: 'Verfügbar', AvailableIdle: 'Verfügbar', Busy: 'Beschäftigt',
-
-  BusyIdle: 'Beschäftigt', DoNotDisturb: 'Nicht stören', BeRightBack: 'Gleich zurück',
-
-  Away: 'Abwesend', Offline: 'Offline', PresenceUnknown: 'Unbekannt'
-
-};
+knopf.addEventListener('click', knopfGedrueckt);
 
  
 
-function msalStart() {
+document.addEventListener('visibilitychange', () => {
 
-  if (msalApp) return;
-
-  if (typeof msal === 'undefined') throw new Error('Microsoft-Anmeldung nicht geladen');
-
-  msalApp = new msal.PublicClientApplication({
-
-    auth: { clientId: CLIENT_ID, authority: 'https://login.microsoftonline.com/' + TENANT_ID,
-
-            redirectUri: WEBSITE },
-
-    cache: { cacheLocation: 'localStorage' }
-
-  });
-
-  konto = msalApp.getAllAccounts()[0] || null;
-
-}
-
- 
-
-async function holeToken(interaktiv) {
-
-  msalStart();
-
-  if (konto) {
-
-    try { return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account: konto })).accessToken; }
-
-    catch (e) { if (!interaktiv) throw new Error('Anmeldung abgelaufen – Haken neu setzen'); }
-
-  }
-
-  if (!interaktiv) throw new Error('nicht angemeldet – Haken neu setzen');
-
-  const r = await msalApp.loginPopup({ scopes: SCOPES });
-
-  konto = r.account;
-
-  return r.accessToken;
-
-}
-
- 
-
-async function autoPruefen(interaktiv) {
-
-  clearTimeout(autoTimer);
-
-  if (!autoAn.checked) return;
-
-  try {
-
-    const token = await holeToken(interaktiv);
-
-    const r = await fetch('https://graph.microsoft.com/v1.0/me/presence',
-
-                          { headers: { Authorization: 'Bearer ' + token } });
-
-    if (!r.ok) throw new Error('Microsoft-Fehler ' + r.status);
-
-    const p = await r.json();
-
-    const soll = BESCHAEFTIGT.includes(p.availability);
-
-    let info = STATUS_TEXT[p.availability] || p.availability;
-
- 
-
-    if (soll !== istAn() && !sendet) {
-
-      sendet = true;
-
-      try { await verbinde(false); await sende(soll ? 'AN' : 'AUS'); }
-
-      catch (e) { info += ' · LED nicht erreichbar'; }
-
-      finally { sendet = false; }
-
-    }
-
-    zeige(info);
-
-  } catch (e) {
-
-    zeige(e.message);
-
-    console.warn('Outlook:', e);
-
-  }
-
-  autoTimer = setTimeout(() => autoPruefen(false), ABFRAGE_MS);
-
-}
-
- 
-
-autoAn.addEventListener('change', () => {
-
-  localStorage.setItem('auto', autoAn.checked ? '1' : '0');
-
-  if (autoAn.checked) { zeige('melde an…'); autoPruefen(true); }
-
-  else { clearTimeout(autoTimer); zeige(''); }
+  if (!document.hidden) { wartezeit = 500; planeNeuverbindung(); }
 
 });
 
  
 
-// ================= START =================
+if (!navigator.bluetooth) {
 
-if (!IST_POPUP) {
+  zeige('Bitte Chrome oder Edge verwenden');
 
-  zeigeVerbindung();                         // grauer VERBINDEN-Knopf
+} else if (AKTION) {
 
-  knopf.addEventListener('click', knopfGedrueckt);
+  schnellAktion();
 
- 
+} else {
 
-  document.addEventListener('visibilitychange', () => {
-
-    if (!document.hidden) { wartezeit = 500; planeNeuverbindung(); }
-
-  });
-
- 
-
-  if (!navigator.bluetooth) {
-
-    zeige('Bitte Chrome oder Edge verwenden');
-
-  } else if (AKTION) {
-
-    schnellAktion();
-
-  } else {
-
-    verbinde(false).catch(() => planeNeuverbindung());   // still verbinden, falls bekannt
-
-  }
-
- 
-
-  // Outlook-Haken nur im normalen Fenster und nur wenn eingerichtet
-
-  if (OUTLOOK_EINGERICHTET && !AKTION) {
-
-    autoBox.hidden = false;
-
-    if (localStorage.getItem('auto') === '1') { autoAn.checked = true; autoPruefen(false); }
-
-  }
-
- 
-
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  verbinde(false).catch(() => planeNeuverbindung());   // still verbinden, falls bekannt
 
 }
+
+ 
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 </script>
 
