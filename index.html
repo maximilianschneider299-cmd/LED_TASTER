@@ -198,6 +198,8 @@ const TIMEOUT_SENDEN    = 5000;
 
 const TIMEOUT_SIGNAL    = 3000;  // nur als Notlösung, wenn direktes Verbinden scheitert
 
+const PAUSE_WIEDERHOLUNG = 400;  // Pause vor dem 2. Versuch (Windows-Bluetooth beruhigen)
+
  
 
 // ?aktion=umschalten | an | aus  -> schalten und Fenster schließen
@@ -262,6 +264,18 @@ function istBetriebszeit() {
 
  
 
+// Fehler, bei denen sich ein zweiter Versuch lohnt
+
+function istVerbindungsfehler(e) {
+
+  return !!e && (e.name === 'NetworkError' || e.name === 'InvalidStateError' ||
+
+                 e.message === 'Zeitüberschreitung');
+
+}
+
+ 
+
 // Verständliche Meldung zu einem Fehler
 
 function grundText(e) {
@@ -278,7 +292,7 @@ function grundText(e) {
 
     case 'NotAllowedError': return 'Bluetooth gesperrt (IT)';
 
-    case 'NetworkError':    return 'LED nicht erreichbar';
+    case 'NetworkError':    return 'LED nicht erreichbar – nochmal drücken';
 
   }
 
@@ -490,6 +504,18 @@ function merkeGeraet(g) {
 
  
 
+// Hängende Verbindung sauber abbauen (Gerät bleibt gemerkt)
+
+function trenne() {
+
+  rxChar = null; statusChar = null;
+
+  try { if (geraet && geraet.gatt.connected) geraet.gatt.disconnect(); } catch (e) {}
+
+}
+
+ 
+
 function statusGeaendert(e) { setzeAn(e.target.value.getUint8(0) === 1); }
 
  
@@ -556,9 +582,7 @@ async function verbinde(darfAuswaehlen) {
 
   } catch (e) {
 
-    rxChar = null; statusChar = null;
-
-    try { if (geraet && geraet.gatt.connected) geraet.gatt.disconnect(); } catch (_) {}
+    trenne();
 
     throw e;
 
@@ -567,6 +591,30 @@ async function verbinde(darfAuswaehlen) {
     verbindet = false;
 
     aktualisiere();
+
+  }
+
+}
+
+ 
+
+// Verbinden mit einem automatischen 2. Versuch bei Verbindungsfehlern
+
+async function verbindeSicher(darfAuswaehlen) {
+
+  try {
+
+    await verbinde(darfAuswaehlen);
+
+  } catch (e) {
+
+    if (!geraet || !istVerbindungsfehler(e)) throw e;
+
+    console.info('Verbinden fehlgeschlagen, 2. Versuch:', e);
+
+    await warte(PAUSE_WIEDERHOLUNG);
+
+    await verbinde(false);
 
   }
 
@@ -636,7 +684,7 @@ function befehlAusAktion() {
 
  
 
-// Sofort anzeigen, dann senden. Bei Fehler zurückspringen.
+// Sofort anzeigen, dann senden. Bei Verbindungsfehler: neu verbinden + 1x wiederholen.
 
 async function schalte(befehl) {
 
@@ -650,9 +698,33 @@ async function schalte(befehl) {
 
   } catch (e) {
 
-    setzeAn(vorher);
+    if (!istVerbindungsfehler(e)) { setzeAn(vorher); throw e; }
 
-    throw e;
+    console.info('Senden fehlgeschlagen, 2. Versuch:', e);
+
+    try {
+
+      trenne();
+
+      await warte(PAUSE_WIEDERHOLUNG);
+
+      await verbinde(false);
+
+      // Umschalten nach Neuverbindung: vom echten Zustand des ESP32 ausgehen
+
+      const ziel = befehl === 'T' ? !vorher : befehl === 'AN';
+
+      await sende(ziel ? 'AN' : 'AUS');
+
+      setzeAn(ziel);
+
+    } catch (e2) {
+
+      setzeAn(vorher);
+
+      throw e2;
+
+    }
 
   }
 
@@ -680,7 +752,7 @@ async function knopfGedrueckt() {
 
   try {
 
-    await verbinde(true);
+    await verbindeSicher(true);
 
     if (nurVerbinden && !AKTION) {
 
@@ -700,7 +772,7 @@ async function knopfGedrueckt() {
 
   } catch (e) {
 
-    console.warn('Bluetooth:', e);
+    console.warn('Bluetooth:', e.name, e.message);
 
     zeige(grundText(e));
 
@@ -728,7 +800,7 @@ function schliessen() {
 
   setTimeout(() => {
 
-    try { if (geraet && geraet.gatt.connected) geraet.gatt.disconnect(); } catch (e) {}
+    trenne();
 
     window.close();
 
@@ -750,7 +822,7 @@ async function schnellAktion() {
 
   try {
 
-    await verbinde(false);                   // klappt nur, wenn der Browser das Gerät kennt
+    await verbindeSicher(false);             // klappt nur, wenn der Browser das Gerät kennt
 
     await schalte(befehlAusAktion());
 
@@ -758,7 +830,7 @@ async function schnellAktion() {
 
   } catch (e) {
 
-    console.warn('Schnellaktion:', e);
+    console.warn('Schnellaktion:', e.name, e.message);
 
     zeige(geraet ? grundText(e) : 'Knopf drücken zum Verbinden');
 
@@ -833,10 +905,6 @@ if (!navigator.bluetooth) {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 </script>
-
-</body>
-
-</html>
 
 </body>
 
